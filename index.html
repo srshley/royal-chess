@@ -938,6 +938,12 @@ let currentKoGrp    = null;
 let currentKoGrpMid = null;
 let barrageFilter   = 'all';
 
+// Pendant le chargement initial (Firebase), aucun résultat généré localement
+// ne doit être réécrit sur le serveur : les données distantes font foi.
+let suppressSave    = true;
+let initialLoadDone = false;
+let needsInitialPersist = true;
+
 let barragePlayers = [];
 let grpA = [];
 let grpB = [];
@@ -1010,6 +1016,23 @@ function defaultBarrageMeta() {
   };
 }
 
+// Récupération unique des résultats de barrages enregistrés le 22/11/2026.
+// Un ancien onglet resté ouvert pouvait réécrire le tableau vide dans Firebase.
+function recoverBarrageResults() {
+  if (matches.filter(m => m.played).length < 380) return;
+  if (barrageMatches.some(m => m.played)) return;
+  barrageMatches = [
+    {id:1,round:1,group:'A',home:3,away:9,hS:0,aS:2,played:true,phase:'group'},
+    {id:2,round:1,group:'A',home:3,away:4,hS:0,aS:2,played:true,phase:'group'},
+    {id:3,round:1,group:'A',home:9,away:4,hS:1,aS:1,played:true,phase:'group'},
+    {id:4,round:2,group:'B',home:13,away:17,hS:2,aS:0,played:true,phase:'group'},
+    {id:5,round:2,group:'B',home:13,away:19,hS:2,aS:0,played:true,phase:'group'},
+    {id:6,round:2,group:'B',home:17,away:19,hS:2,aS:0,played:true,phase:'group'}
+  ];
+  grpA = [3,9,4]; grpB = [13,17,19]; barragePlayers = [...grpA, ...grpB];
+  if (initialLoadDone) saveBarrage();
+}
+
 // ── Storage ──
 function saveLocal() {
   try { localStorage.setItem(CFG.key,        JSON.stringify(matches)); }       catch(e){}
@@ -1039,18 +1062,36 @@ function loadLocal() {
   saveLocal();
 }
 
-function save()           { saveLocal(); if (useFirebase && fbMatchesRef)  fbMatchesRef.set(matches); }
-function saveMeta()       { saveLocal(); if (useFirebase && fbMetaRef)      fbMetaRef.set(meta); }
-function saveBarrage()    { saveLocal(); if (useFirebase && fbBarRef)       fbBarRef.set(barrageMatches); }
-function saveBarrageMeta(){ saveLocal(); if (useFirebase && fbBarMetaRef)   fbBarMetaRef.set(barrageMeta); }
-function saveKnockout()   { saveLocal(); if (useFirebase && fbKORef)        fbKORef.set(knockoutMatches); }
-function saveKOGroup()    { saveLocal(); if (useFirebase && fbKOGroupRef)   fbKOGroupRef.set(koGroupMatches); }
+function save()           { if (suppressSave) return; saveLocal(); if (useFirebase && fbMatchesRef)  fbMatchesRef.set(matches); }
+function saveMeta()       { if (suppressSave) return; saveLocal(); if (useFirebase && fbMetaRef)      fbMetaRef.set(meta); }
+function saveBarrage()    { if (suppressSave) return; saveLocal(); if (useFirebase && fbBarRef)       fbBarRef.set(barrageMatches); }
+function saveBarrageMeta(){ if (suppressSave) return; saveLocal(); if (useFirebase && fbBarMetaRef)   fbBarMetaRef.set(barrageMeta); }
+function saveKnockout()   { if (suppressSave) return; saveLocal(); if (useFirebase && fbKORef)        fbKORef.set(knockoutMatches); }
+function saveKOGroup()    { if (suppressSave) return; saveLocal(); if (useFirebase && fbKOGroupRef)   fbKOGroupRef.set(koGroupMatches); }
+
+// Firebase supprime les champs à null : on les récrée pour éviter les "undefined".
+function normalizeMatchList(arr) {
+  return (arr||[]).map(m => ({
+    ...m,
+    home:  m.home === undefined ? null : m.home,
+    away:  m.away === undefined ? null : m.away,
+    hS:    m.hS   === undefined ? null : m.hS,
+    aS:    m.aS   === undefined ? null : m.aS,
+    played: !!m.played
+  }));
+}
+function normalizeAllData() {
+  matches        = normalizeMatchList(matches);
+  barrageMatches = normalizeMatchList(barrageMatches);
+  koGroupMatches = normalizeMatchList(koGroupMatches);
+  knockoutMatches= normalizeMatchList(knockoutMatches);
+}
 
 function listenFirebase() {
   if (!useFirebase) return;
   fbMatchesRef.on('value',  snap => { if(snap.val()){matches=snap.val();saveLocal();renderAll();} });
   fbMetaRef.on('value',     snap => { if(snap.val()){meta=snap.val();saveLocal();renderAll();} });
-  fbBarRef.on('value',      snap => { if(snap.val()){barrageMatches=snap.val();saveLocal();renderAll();} });
+  fbBarRef.on('value',      snap => { if(snap.val()){barrageMatches=snap.val();recoverBarrageResults();saveLocal();renderAll();} });
   fbBarMetaRef.on('value',  snap => { if(snap.val()){barrageMeta=snap.val();saveLocal();renderAll();} });
   fbKORef.on('value',       snap => { if(snap.val()){knockoutMatches=snap.val();saveLocal();renderAll();} });
   fbKOGroupRef.on('value',  snap => { if(snap.val()){koGroupMatches=snap.val();saveLocal();renderAll();} });
@@ -1059,15 +1100,32 @@ function listenFirebase() {
 function load() {
   loadLocal();
   initFirebase();
-  if (useFirebase) {
-    fbMatchesRef.once('value').then(snap  => { if(snap.val()){matches=snap.val();saveLocal();renderAll();} });
-    fbMetaRef.once('value').then(snap     => { if(snap.val()){meta=snap.val();saveLocal();renderAll();} });
-    fbBarRef.once('value').then(snap      => { if(snap.val()){barrageMatches=snap.val();saveLocal();renderAll();} });
-    fbBarMetaRef.once('value').then(snap  => { if(snap.val()){barrageMeta=snap.val();saveLocal();renderAll();} });
-    fbKORef.once('value').then(snap       => { if(snap.val()){knockoutMatches=snap.val();saveLocal();renderAll();} });
-    fbKOGroupRef.once('value').then(snap  => { if(snap.val()){koGroupMatches=snap.val();saveLocal();renderAll();} });
-    listenFirebase();
+  if (!useFirebase) {
+    suppressSave = false;
+    initialLoadDone = true;
+    return;
   }
+  // Lire toutes les données distantes avant toute génération/écriture.
+  const reads = [
+    fbMatchesRef.once('value').then(snap  => { if(snap.val()) matches=snap.val(); }),
+    fbMetaRef.once('value').then(snap     => { if(snap.val()) meta=snap.val(); }),
+    fbBarRef.once('value').then(snap      => { if(snap.val()) barrageMatches=snap.val(); }),
+    fbBarMetaRef.once('value').then(snap  => { if(snap.val()) barrageMeta=snap.val(); }),
+    fbKORef.once('value').then(snap       => { if(snap.val()) knockoutMatches=snap.val(); }),
+    fbKOGroupRef.once('value').then(snap  => { if(snap.val()) koGroupMatches=snap.val(); })
+  ];
+  const finishLoad = () => {
+    suppressSave = false;
+    initialLoadDone = true;
+    recoverBarrageResults();
+    saveLocal();
+    listenFirebase();
+    renderAll();
+  };
+  Promise.all(reads).then(finishLoad).catch(e => {
+    console.warn('Chargement Firebase:', e);
+    finishLoad();
+  });
 }
 
 function checkSess() { try { admin = sessionStorage.getItem(CFG.sessKey) === 't'; } catch(e){} }
@@ -1124,7 +1182,6 @@ function initBarrage() {
   grpA = [newBP[0], newBP[2], newBP[4]];
   grpB = [newBP[1], newBP[3], newBP[5]];
   barrageMatches = buildBarrageSchedule(grpA, grpB);
-  saveBarrage();
 }
 
 // ── Tournoi des 12 — Group Phase ──
@@ -1150,8 +1207,27 @@ function koGroupStandings(grp) {
   s.sort((x,y)=>y.P-x.P||y.W-x.W||x.name.localeCompare(y.name));
   return s;
 }
+// Les 2 premiers de chaque groupe de barrage sont qualifiés pour le Tournoi des 12.
+// Tant que les 3 matchs d'un groupe ne sont pas joués, aucun qualifié n'est figé.
+function barrageTopTwo(grp) {
+  const ms = barrageMatches.filter(m => m.phase==='group' && m.group===grp);
+  if (ms.length < 3 || ms.some(m => !m.played)) return [null, null];
+  const st = groupStandings(grp);
+  return [st[0] ? st[0].id : null, st[1] ? st[1].id : null];
+}
+function koGroupsReady() {
+  return [koGrpA,koGrpB,koGrpC,koGrpD].every(g => g && g.length===3);
+}
+function koScheduleMatchesGroups() {
+  if (koGroupMatches.length !== 12) return false;
+  const groups = [koGrpA,koGrpB,koGrpC,koGrpD];
+  return ['A','B','C','D'].every((grp,i) => {
+    const ids = [...new Set(koGroupMatches.filter(m=>m.group===grp).flatMap(m=>[m.home,m.away]))];
+    return ids.length===3 && groups[i].every(id => ids.includes(id));
+  });
+}
 function generateGroupPhase() {
-  // If group matches already have played results, derive groups from them
+  // Si des résultats de poule existent déjà, les groupes restent la source de vérité.
   if (koGroupMatches.some(m=>m.played)) {
     const gA=[...new Set(koGroupMatches.filter(m=>m.group==='A').flatMap(m=>[m.home,m.away]))];
     const gB=[...new Set(koGroupMatches.filter(m=>m.group==='B').flatMap(m=>[m.home,m.away]))];
@@ -1159,64 +1235,75 @@ function generateGroupPhase() {
     const gD=[...new Set(koGroupMatches.filter(m=>m.group==='D').flatMap(m=>[m.home,m.away]))];
     if (gA.length===3&&gB.length===3&&gC.length===3&&gD.length===3) {
       koGrpA=gA; koGrpB=gB; koGrpC=gC; koGrpD=gD;
+      if (!koScheduleMatchesGroups()) {
+        koGroupMatches = buildGroupSchedule(koGrpA, koGrpB, koGrpC, koGrpD);
+      }
       return;
     }
   }
-  // Get 12 qualifiers: top 8 from standings + 4 from barrages
+  // 12 qualifiés : top 8 du classement + 2 premiers de chaque groupe de barrage.
   const st=standings(); const t8=st.slice(0,8).map(p=>p.id);
-  if (t8.length<8) return;
-  const sA=groupStandings('A'), sB=groupStandings('B');
-  if (sA.length<2||sB.length<2) return;
-  const seeds=[...t8, sA[0].id, sB[0].id, sA[1].id, sB[1].id];
+  const [a1,a2]=barrageTopTwo('A'), [b1,b2]=barrageTopTwo('B');
+  if (t8.length<8 || a1===null || a2===null || b1===null || b2===null) return;
+  const seeds=[...t8, a1, b1, a2, b2];
   // Snake draft into 4 groups
   koGrpA=[seeds[0],seeds[7],seeds[8]];
   koGrpB=[seeds[1],seeds[6],seeds[9]];
   koGrpC=[seeds[2],seeds[5],seeds[10]];
   koGrpD=[seeds[3],seeds[4],seeds[11]];
-  // Build matches only if none exist or none played
-  if (!koGroupMatches.some(m=>m.played)) {
+  if (!koScheduleMatchesGroups()) {
     koGroupMatches = buildGroupSchedule(koGrpA, koGrpB, koGrpC, koGrpD);
-    saveKOGroup();
   }
 }
 
-// ── Knockout ──
+// ── Knockout (2 premiers de chaque poule → quarts, demies, finale) ──
+function koQualified(grp) {
+  const ms = koGroupMatches.filter(m => m.group===grp);
+  if (ms.length < 3 || ms.some(m => !m.played)) return [null, null];
+  const st = koGroupStandings(grp);
+  return [st[0] ? st[0].id : null, st[1] ? st[1].id : null];
+}
 function generateKnockout() {
   generateGroupPhase();
-  const gSt = [koGrpA,koGrpB,koGrpC,koGrpD];
-  if (gSt.some(g=>g.length<3)) return;
-  const groupMatchesPlayed = koGroupMatches.filter(m=>m.played).length;
-  if (groupMatchesPlayed < 12) return;
-  if (knockoutMatches.length > 0 && knockoutMatches.some(m => m.played)) return;
-  const sA=koGroupStandings('A'), sB=koGroupStandings('B');
-  const sC=koGroupStandings('C'), sD=koGroupStandings('D');
-  knockoutMatches = [
-    {id:1,round:1,home:sA[0].id, away:sB[1].id, hS:null,aS:null,played:false},
-    {id:2,round:1,home:sC[0].id, away:sD[1].id, hS:null,aS:null,played:false},
-    {id:3,round:1,home:sB[0].id, away:sA[1].id, hS:null,aS:null,played:false},
-    {id:4,round:1,home:sD[0].id, away:sC[1].id, hS:null,aS:null,played:false},
-    {id:5,round:2,home:null,away:null, hS:null,aS:null,played:false},
-    {id:6,round:2,home:null,away:null, hS:null,aS:null,played:false},
-    {id:7,round:3,home:null,away:null, hS:null,aS:null,played:false}
+  if (!koGroupsReady()) return;
+  // Le tableau existe dès que les 12 joueurs sont connus, même si les poules
+  // ne sont pas encore jouées : les participants se remplissent au fur et à mesure.
+  const structure = [
+    {id:1,round:1},{id:2,round:1},{id:3,round:1},{id:4,round:1},
+    {id:5,round:2},{id:6,round:2},{id:7,round:3}
   ];
+  const valid = knockoutMatches.length===7 &&
+    structure.every(s => knockoutMatches.some(m => m.id===s.id && m.round===s.round));
+  if (!valid) {
+    knockoutMatches = structure.map(s => ({id:s.id,round:s.round,home:null,away:null,hS:null,aS:null,played:false}));
+  }
+  const [a1,a2]=koQualified('A'), [b1,b2]=koQualified('B');
+  const [c1,c2]=koQualified('C'), [d1,d2]=koQualified('D');
+  const pairs = [[a1,b2],[c1,d2],[b1,a2],[d1,c2]];
+  pairs.forEach(([h,a],i) => {
+    const m = knockoutMatches[i];
+    if (!m || m.played) return; // un résultat saisi fige ses participants
+    if (m.home !== h || m.away !== a) { m.hS=null; m.aS=null; }
+    m.home = h; m.away = a;
+  });
   propagateKnockout();
-  saveKnockout();
 }
 function propagateKnockout() {
   if (!knockoutMatches.length) return;
-  const g = id => knockoutMatches.find(m=>m.id===id);
-  const m5=g(5),m6=g(6),m7=g(7);
-  if (m5) { m5.home=null; m5.away=null; }
-  if (m6) { m6.home=null; m6.away=null; }
-  if (m7) { m7.home=null; m7.away=null; }
-  const wins = {};
-  knockoutMatches.filter(m=>m.played).forEach(m=>{if(m.hS>m.aS)wins[m.id]=m.home;else if(m.aS>m.hS)wins[m.id]=m.away;});
-  if (wins[1]!==undefined&&m5) m5.home=wins[1];
-  if (wins[2]!==undefined&&m5) m5.away=wins[2];
-  if (wins[3]!==undefined&&m6) m6.home=wins[3];
-  if (wins[4]!==undefined&&m6) m6.away=wins[4];
-  if (wins[5]!==undefined&&m7) m7.home=wins[5];
-  if (wins[6]!==undefined&&m7) m7.away=wins[6];
+  const winner = id => {
+    const m = knockoutMatches.find(x => x.id===id);
+    if (!m || !m.played || m.hS===null || m.aS===null) return null;
+    if (m.hS > m.aS) return m.home;
+    if (m.aS > m.hS) return m.away;
+    return null;
+  };
+  const setNext = (id, home, away) => {
+    const m = knockoutMatches.find(x => x.id===id);
+    if (m && !m.played) { m.home=home; m.away=away; }
+  };
+  setNext(5, winner(1), winner(2));
+  setNext(6, winner(3), winner(4));
+  setNext(7, winner(5), winner(6));
 }
 
 // ── Helpers ──
@@ -1677,8 +1764,11 @@ function rebuildGroupAssignHTML() {
 }
 function autoSeedGroups() {
   const st=standings(); const t8=st.slice(0,8).map(p=>p.id);
-  const sA=groupStandings('A'), sB=groupStandings('B');
-  const seeds=[...t8, sA[0].id, sB[0].id, sA[1].id, sB[1].id];
+  const [a1,a2]=barrageTopTwo('A'), [b1,b2]=barrageTopTwo('B');
+  if (t8.length<8 || a1===null || a2===null || b1===null || b2===null) {
+    toast('Terminez les barrages pour répartir les groupes','err'); return;
+  }
+  const seeds=[...t8, a1, b1, a2, b2];
   koGrpA=[seeds[0],seeds[7],seeds[8]];
   koGrpB=[seeds[1],seeds[6],seeds[9]];
   koGrpC=[seeds[2],seeds[5],seeds[10]];
@@ -1720,8 +1810,8 @@ function saveKoGroupAssign() {
   // Regenerate knockout if any existed
   const hadKO = knockoutMatches.length > 0;
   knockoutMatches = [];
-  saveKOGroup(); saveKnockout(); closeModal('koGroupAssignModal');
-  renderAll(); toast(`🎯 Groupes enregistrés${hadKO?' (bracket KO réinitialisé)':''}`,'ok');
+  saveKOGroup(); closeModal('koGroupAssignModal');
+  renderAll(); saveKnockout(); toast(`🎯 Groupes enregistrés${hadKO?' (bracket KO réinitialisé)':''}`,'ok');
 }
 
 // ── Render: Ranking ──
@@ -2096,9 +2186,12 @@ function renderKOGroupPhase() {
     return;
   }
   koProgress();
+  let htmlHint = '';
+  if (admin) htmlHint = `<div style="font-size:.75rem;color:var(--t-3);margin-bottom:.6rem">💡 Cliquez sur <strong>✏️ Saisir le score</strong> d'un match pour entrer son résultat, ou sur « Modifier la poule » pour saisir les 3 résultats d'un coup.</div>`;
+  else htmlHint = '';
   const grpIcons = {A:'🔵',B:'🟣',C:'🟢',D:'🟠'};
   const grpColors = {A:'#0466c8',B:'#7c3aed',C:'#16a34a',D:'#ea580c'};
-  let html = `<div class="ko-groups" style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1rem">`;
+  let html = htmlHint + `<div class="ko-groups" style="display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin-bottom:1rem">`;
   ['A','B','C','D'].forEach(grp => {
     const members = grp==='A'?koGrpA:grp==='B'?koGrpB:grp==='C'?koGrpC:koGrpD;
     const gs = koGroupStandings(grp);
@@ -2130,10 +2223,11 @@ function renderKOGroupPhase() {
     // Match results
     gMatches.forEach(mt => {
       const hN=pNameSafe(mt.home), aN=pNameSafe(mt.away);
-      html += `<div style="display:flex;align-items:center;gap:.3rem;padding:.15rem 0;font-size:.72rem;border-top:1px solid #eee">
+      const score = mt.played ? `${mt.hS} – ${mt.aS}` : '✏️ Saisir le score';
+      html += `<div style="display:flex;align-items:center;gap:.3rem;padding:.2rem 0;font-size:.72rem;border-top:1px solid #eee">
         <span style="flex:1;text-align:right">${hN}</span>
         ${admin
-          ? `<button style="background:none;border:none;cursor:pointer;padding:0 2px;font-size:.7rem" onclick="openKoGroupMatchEdit(${mt.id})" title="Modifier">${mt.played?mt.hS+' - '+mt.aS:'–'}</button>`
+          ? `<button class="btn btn-sm" style="font-size:.65rem;padding:.15rem .4rem;white-space:nowrap;min-width:88px;background:${mt.played?'rgba(22,163,74,.1)':'rgba(255,183,3,.12)'};color:${mt.played?'#15803d':'#92400e'};border:1px solid ${mt.played?'rgba(22,163,74,.25)':'rgba(255,183,3,.4)'}" onclick="openKoGroupMatchEdit(${mt.id})" title="Saisir ou modifier le score">${score}</button>`
           : `<span style="font-weight:600;padding:0 4px">${mt.played?mt.hS+' - '+mt.aS:'–'}</span>`}
         <span style="flex:1">${aN}</span>
       </div>`;
@@ -2159,23 +2253,24 @@ function renderKOGroupPhase() {
       brkt += `<div class="ko-round"><div class="ko-round-title">${r.label}</div>`;
       r.ids.forEach(mid => {
         const m = knockoutMatches.find(x=>x.id===mid); if(!m) return;
+        const hSet = m.home!==null && m.home!==undefined && !!PLAYERS[m.home];
+        const aSet = m.away!==null && m.away!==undefined && !!PLAYERS[m.away];
         const hW = m.played && m.hS>m.aS;
         const aW = m.played && m.aS>m.hS;
         const cls = m.id===7 && m.played ? 'ko-cell final-cell winner' : m.played ? 'ko-cell winner' : 'ko-cell';
-        const both = m.home!==null && m.away!==null;
         brkt += `<div class="${cls}">
           <div class="kc-players">
-            <div class="kc-player${m.home!==null&&hW?' wins':''}${m.home===null?' tbd':''}">
-              <span>${m.home!==null?PLAYERS[m.home]:'—'}</span>
+            <div class="kc-player${hSet&&hW?' wins':''}${hSet?'':' tbd'}">
+              <span>${hSet?PLAYERS[m.home]:'—'}</span>
               <span class="kc-score">${m.played?m.hS:'–'}</span>
             </div>
             <div class="kc-vs">⚔️</div>
-            <div class="kc-player${m.away!==null&&aW?' wins':''}${m.away===null?' tbd':''}">
-              <span>${m.away!==null?PLAYERS[m.away]:'—'}</span>
+            <div class="kc-player${aSet&&aW?' wins':''}${aSet?'':' tbd'}">
+              <span>${aSet?PLAYERS[m.away]:'—'}</span>
               <span class="kc-score">${m.played?m.aS:'–'}</span>
             </div>
           </div>
-          ${admin?`<button class="kc-edit" onclick="openKoMatchEdit(${m.id})" title="Modifier">✏️</button>`:''}
+          ${admin?`<button class="kc-edit" onclick="openKoMatchEdit(${m.id})" title="Saisir ou modifier le score">✏️</button>`:''}
         </div>`;
       });
       brkt += `</div>`;
@@ -2188,7 +2283,7 @@ function renderKOGroupPhase() {
   } else {
     html += `<div style="text-align:center;padding:1rem;background:var(--s-win);border-radius:10px;box-shadow:var(--sh-xs)">
       <div style="font-size:1.5rem">🏆</div>
-      <p style="font-size:.8rem;color:var(--t-3)">Le bracket final sera généré une fois les 12 matchs de poule joués.</p>
+      <p style="font-size:.8rem;color:var(--t-3)">Le tableau final est généré ; les 2 premiers de chaque poule prendront leur place en quarts de finale.</p>
     </div>`;
   }
 
@@ -2305,10 +2400,10 @@ function shareStandings() {
 
 // ── Render All ──
 function renderAll() {
+  normalizeAllData();
   initBarrage();
   generateKnockout();
   propagateKnockout();
-  saveKnockout();
   renderRanking();
   renderMatches();
   renderTeams();
@@ -2316,6 +2411,13 @@ function renderAll() {
   renderBarrageRanking();
   renderBarrageMatches();
   renderKOGroupPhase();
+  // Une seule persistance après le chargement initial : les rendus suivants
+  // (déclenchés par Firebase) ne doivent jamais réécrire les données distantes.
+  if (needsInitialPersist && initialLoadDone) {
+    needsInitialPersist = false;
+    saveLocal();
+    if (useFirebase) { saveBarrage(); saveKOGroup(); saveKnockout(); }
+  }
 }
 
 // ── Tabs ──
