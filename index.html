@@ -675,15 +675,15 @@ hr.gold{height:1px;border:none;background:var(--g-gold);opacity:.3;margin:.75rem
       <div class="score-group" style="gap:1.25rem">
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:var(--c-p-dk)" id="barrageScoreHomeName">Blancs</div>
-          <input type="number" class="score-input" id="barrageScoreHome" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="barrageScoreHome" min="0" max="3" step="0.5" placeholder="0">
         </div>
         <div style="font-weight:700;color:#f97316;font-size:1.1rem;padding-top:.9rem">-</div>
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:#c2410c" id="barrageScoreAwayName">Noirs</div>
-          <input type="number" class="score-input" id="barrageScoreAway" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="barrageScoreAway" min="0" max="3" step="0.5" placeholder="0">
         </div>
       </div>
-      <div style="text-align:center;margin-top:.5rem;font-size:.7rem;color:var(--t-3)">⚔️ 1-0 · ½-½ · 0-1</div>
+      <div style="text-align:center;margin-top:.5rem;font-size:.7rem;color:var(--t-3)">Scores acceptés : 3-0, 2-1, 1.5-1.5, etc.</div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-sm btn-outline" onclick="closeModal('barrageScoreModal')">Annuler</button>
@@ -737,15 +737,15 @@ hr.gold{height:1px;border:none;background:var(--g-gold);opacity:.3;margin:.75rem
       <div class="score-group" style="gap:1.25rem">
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:var(--c-p-dk)" id="koScoreHomeName">Joueur</div>
-          <input type="number" class="score-input" id="koScoreHome" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="koScoreHome" min="0" max="3" step="0.5" placeholder="0">
         </div>
         <div style="font-weight:700;color:var(--c-gold);font-size:1.1rem;padding-top:.9rem">-</div>
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:var(--c-gold-dk)" id="koScoreAwayName">Joueur</div>
-          <input type="number" class="score-input" id="koScoreAway" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="koScoreAway" min="0" max="3" step="0.5" placeholder="0">
         </div>
       </div>
-      <div style="text-align:center;margin-top:.5rem;font-size:.7rem;color:var(--t-3)">🏆 1-0 · 0-1 (pas de nul autorisé)</div>
+      <div style="text-align:center;margin-top:.5rem;font-size:.7rem;color:var(--t-3)">Scores acceptés : 3-0, 2-1 (pas de nul)</div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-sm btn-outline" onclick="closeModal('koScoreModal')">Annuler</button>
@@ -785,12 +785,12 @@ hr.gold{height:1px;border:none;background:var(--g-gold);opacity:.3;margin:.75rem
       <div class="score-group" style="gap:1.25rem">
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:var(--c-p-dk)" id="koGrpScoreHomeName">Joueur</div>
-          <input type="number" class="score-input" id="koGrpScoreHome" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="koGrpScoreHome" min="0" max="3" step="0.5" placeholder="0">
         </div>
         <div style="font-weight:700;color:var(--c-gold);font-size:1.1rem;padding-top:.9rem">-</div>
         <div style="text-align:center;flex:1">
           <div style="font-weight:600;font-size:.8rem;margin-bottom:.25rem;color:var(--c-gold-dk)" id="koGrpScoreAwayName">Joueur</div>
-          <input type="number" class="score-input" id="koGrpScoreAway" min="0" max="2" step="0.5" placeholder="0">
+          <input type="number" class="score-input" id="koGrpScoreAway" min="0" max="3" step="0.5" placeholder="0">
         </div>
       </div>
     </div>
@@ -1439,7 +1439,7 @@ function saveBarrageSingleScore() {
   const m = getBarMatch(currentBarMid); if (!m) return;
   const hs = parseFloat($('barrageScoreHome').value);
   const as = parseFloat($('barrageScoreAway').value);
-  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>2||as>2||(hs*2)%1!==0||(as*2)%1!==0) { toast('Scores: 0, 0.5, 1, 1.5 ou 2','err'); return; }
+  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>3||as>3||(hs*2)%1!==0||(as*2)%1!==0) { toast('Scores: 0, 0.5, 1, 1.5, 2, 2.5 ou 3','err'); return; }
   m.hS = hs; m.aS = as; m.played = true;
   saveBarrage(); closeModal('barrageScoreModal'); renderAll();
   toast('⚔️ Résultat barrage enregistré','ok');
@@ -1530,9 +1530,9 @@ function openBarrageBulkEdit(r) {
     return `<div class="edit-row">
       <span class="en">${hN}</span>
       <div class="score-group">
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="2" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="3" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
         <span class="divider">-</span>
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="2" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="3" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
       </div>
       <span class="en">${aN}</span>
     </div>`;
@@ -1550,11 +1550,11 @@ function barrageBulkSave() {
     const mid = parseInt(inp.dataset.id), side = inp.dataset.s, v = inp.value.trim();
     if (v === '') return;
     const n = parseFloat(v);
-    if (isNaN(n)||n<0||n>2||(n*2)%1!==0) { ok=false; return; }
+    if (isNaN(n)||n<0||n>3||(n*2)%1!==0) { ok=false; return; }
     if (!batch[mid]) batch[mid]={};
     batch[mid][side==='h'?'hS':'aS'] = n;
   });
-  if (!ok) { toast('Scores: 0, 0.5, 1, 1.5 ou 2','err'); return; }
+  if (!ok) { toast('Scores: 0, 0.5, 1, 1.5, 2, 2.5 ou 3','err'); return; }
   for (const mt of day) {
     const b = batch[mt.id];
     if (b) {
@@ -1595,7 +1595,7 @@ function openKoMatchEdit(mid) {
 function saveKoScore() {
   const m = knockoutMatches.find(x=>x.id===currentKoMid); if (!m) return;
   const hs=parseFloat($('koScoreHome').value), as=parseFloat($('koScoreAway').value);
-  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>2||as>2||(hs*2)%1!==0||(as*2)%1!==0||hs===as){toast('Scores: ex. 2-0, 2-1, 1.5-0.5','err');return;}
+  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>3||as>3||(hs*2)%1!==0||(as*2)%1!==0||hs===as){toast('Scores: ex. 3-0, 2-1, 2.5-0.5','err');return;}
   m.hS=hs; m.aS=as; m.played=true;
   propagateKnockout(); saveKnockout(); closeModal('koScoreModal');
   renderAll(); toast('🏆 Résultat enregistré','ok');
@@ -1617,9 +1617,9 @@ function openKoBulkEdit(r) {
     const hN=pNameSafe(mt.home), aN=pNameSafe(mt.away);
     return `<div class="edit-row"><span class="en">${hN}</span>
       <div class="score-group">
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="2" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="3" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
         <span class="divider">-</span>
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="2" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="3" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
       </div>
       <span class="en">${aN}</span></div>`;
   }).join('');
@@ -1635,11 +1635,11 @@ function koBulkSave() {
     const mid=parseInt(inp.dataset.id), side=inp.dataset.s, v=inp.value.trim();
     if(v==='') return;
     const n=parseFloat(v);
-    if(isNaN(n)||n<0||n>2||(n*2)%1!==0){ok=false;return;}
+    if(isNaN(n)||n<0||n>3||(n*2)%1!==0){ok=false;return;}
     if(!batch[mid]) batch[mid]={};
     batch[mid][side==='h'?'hS':'aS']=n;
   });
-  if(!ok){toast('Scores: 0, 0.5, 1, 1.5 ou 2','err');return;}
+  if(!ok){toast('Scores: 0, 0.5, 1, 1.5, 2, 2.5 ou 3','err');return;}
   for(const mt of day){
     const b=batch[mt.id];
     if(b){
@@ -1679,7 +1679,7 @@ function openKoGroupMatchEdit(mid) {
 function saveKoGroupScore() {
   const m = koGroupMatches.find(x=>x.id===currentKoGrpMid); if (!m) return;
   const hs=parseFloat($('koGrpScoreHome').value), as=parseFloat($('koGrpScoreAway').value);
-  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>2||as>2||(hs*2)%1!==0||(as*2)%1!==0){toast('Scores: 0, 0.5, 1, 1.5 ou 2','err');return;}
+  if (isNaN(hs)||isNaN(as)||hs<0||as<0||hs>3||as>3||(hs*2)%1!==0||(as*2)%1!==0){toast('Scores: 0, 0.5, 1, 1.5, 2, 2.5 ou 3','err');return;}
   m.hS=hs; m.aS=as; m.played=true;
   saveKOGroup(); closeModal('koGroupScoreModal');
   renderAll(); toast('🔵 Résultat de poule enregistré','ok');
@@ -1701,9 +1701,9 @@ function openKoGrpBulkEdit(grp) {
     const hN=pNameSafe(mt.home), aN=pNameSafe(mt.away);
     return `<div class="edit-row"><span class="en">${hN}</span>
       <div class="score-group">
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="2" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="h" min="0" max="3" step="0.5" value="${mt.hS!==null?mt.hS:''}" placeholder="-">
         <span class="divider">-</span>
-        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="2" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
+        <input type="number" class="score-input" data-id="${mt.id}" data-s="a" min="0" max="3" step="0.5" value="${mt.aS!==null?mt.aS:''}" placeholder="-">
       </div>
       <span class="en">${aN}</span></div>`;
   }).join('');
@@ -1719,11 +1719,11 @@ function koGrpBulkSave() {
     const mid=parseInt(inp.dataset.id), side=inp.dataset.s, v=inp.value.trim();
     if(v==='') return;
     const n=parseFloat(v);
-    if(isNaN(n)||n<0||n>2||(n*2)%1!==0){ok=false;return;}
+    if(isNaN(n)||n<0||n>3||(n*2)%1!==0){ok=false;return;}
     if(!batch[mid]) batch[mid]={};
     batch[mid][side==='h'?'hS':'aS']=n;
   });
-  if(!ok){toast('Scores: 0, 0.5, 1, 1.5 ou 2','err');return;}
+  if(!ok){toast('Scores: 0, 0.5, 1, 1.5, 2, 2.5 ou 3','err');return;}
   for(const mt of day){
     const b=batch[mt.id];
     if(b){
