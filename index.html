@@ -1259,9 +1259,15 @@ function generateGroupPhase() {
 // ── Knockout (2 premiers de chaque poule → quarts, demies, finale) ──
 function koQualified(grp) {
   const ms = koGroupMatches.filter(m => m.group===grp);
-  if (ms.length < 3 || ms.some(m => !m.played)) return [null, null];
+  if (ms.length < 3) return [null, null];
   const st = koGroupStandings(grp);
-  return [st[0] ? st[0].id : null, st[1] ? st[1].id : null];
+  // Un joueur n'est placé au tableau final qu'une fois ses 2 matchs de poule joués.
+  // Son classement actuel détermine sa place (1er ou 2e), les autres restent à déterminer.
+  const playedTwo = id => ms.filter(m => m.played && (m.home===id || m.away===id)).length >= 2;
+  return [
+    st[0] && playedTwo(st[0].id) ? st[0].id : null,
+    st[1] && playedTwo(st[1].id) ? st[1].id : null
+  ];
 }
 function generateKnockout() {
   generateGroupPhase();
