@@ -1144,22 +1144,60 @@ function standings() {
   return s;
 }
 
+// Tri d'un groupe : points, puis confrontation directe (mini-classement des
+// joueurs à égalité de points), puis nombre de buts marqués, différence de
+// buts, victoires, et enfin le nom pour garantir un ordre stable.
+function sortStandings(s, playedMatches) {
+  const base = [...s].sort((x,y)=>y.P-x.P||x.name.localeCompare(y.name));
+  const out = [];
+  for (let i=0; i<base.length; ) {
+    let j=i+1;
+    while (j<base.length && base[j].P===base[i].P) j++;
+    const block = base.slice(i,j);
+    if (block.length>1) {
+      // Mini-classement sur les seules confrontations directes entre joueurs à égalité.
+      const ids = new Set(block.map(p=>p.id));
+      const mini = {};
+      block.forEach(p=>{ mini[p.id]={P:0,GF:0,GA:0}; });
+      playedMatches.forEach(m=>{
+        if (!ids.has(m.home)||!ids.has(m.away)) return;
+        const h=mini[m.home], a=mini[m.away];
+        h.GF+=m.hS; h.GA+=m.aS; a.GF+=m.aS; a.GA+=m.hS;
+        if (m.hS>m.aS) h.P+=3;
+        else if (m.hS<m.aS) a.P+=3;
+        else { h.P++; a.P++; }
+      });
+      block.sort((x,y)=>{
+        const mx=mini[x.id], my=mini[y.id];
+        return my.P-mx.P ||
+               y.GF-x.GF ||
+               (y.GF-y.GA)-(x.GF-x.GA) ||
+               y.W-x.W ||
+               x.name.localeCompare(y.name);
+      });
+    }
+    out.push(...block);
+    i=j;
+  }
+  return out;
+}
 function groupStandings(grp) {
   const members = grp==='A' ? grpA : grpB;
   if (!members || members.length===0) return [];
-  const s = members.map(idx => ({id:idx, name:PLAYERS[idx]||'?', P:0, W:0, D:0, L:0, played:0}));
-  barrageMatches.filter(m => m.phase==='group' && m.group===grp && m.played).forEach(m => {
+  const s = members.map(idx => ({id:idx, name:PLAYERS[idx]||'?', P:0, W:0, D:0, L:0, played:0, GF:0, GA:0}));
+  const playedMs = barrageMatches.filter(m => m.phase==='group' && m.group===grp && m.played);
+  playedMs.forEach(m => {
     const hi = s.findIndex(x => x.id===m.home);
     const ai = s.findIndex(x => x.id===m.away);
     if (hi<0||ai<0) return;
     const h=s[hi], a=s[ai];
     h.played++; a.played++;
+    h.GF+=m.hS; h.GA+=m.aS; a.GF+=m.aS; a.GA+=m.hS;
     if(m.hS>m.aS){h.W++;h.P+=3;a.L++;}
     else if(m.hS<m.aS){a.W++;a.P+=3;h.L++;}
     else{h.D++;a.D++;h.P++;a.P++;}
   });
-  s.sort((x,y)=>y.P-x.P||y.W-x.W||x.name.localeCompare(y.name));
-  return s;
+  return sortStandings(s, playedMs);
 }
 
 function initBarrage() {
@@ -1196,16 +1234,17 @@ function buildGroupSchedule(gA, gB, gC, gD) {
 function koGroupStandings(grp) {
   const memberIds = grp==='A'?koGrpA:grp==='B'?koGrpB:grp==='C'?koGrpC:koGrpD;
   if (!memberIds||!memberIds.length) return [];
-  const s = memberIds.map(id => ({id, name:PLAYERS[id]||'?', P:0, W:0, D:0, L:0, played:0}));
-  koGroupMatches.filter(m=>m.group===grp&&m.played).forEach(m => {
+  const s = memberIds.map(id => ({id, name:PLAYERS[id]||'?', P:0, W:0, D:0, L:0, played:0, GF:0, GA:0}));
+  const playedMs = koGroupMatches.filter(m=>m.group===grp&&m.played);
+  playedMs.forEach(m => {
     const hi=s.findIndex(x=>x.id===m.home), ai=s.findIndex(x=>x.id===m.away);
     if(hi<0||ai<0)return;
     const h=s[hi], a=s[ai];
     h.played++; a.played++;
+    h.GF+=m.hS; h.GA+=m.aS; a.GF+=m.aS; a.GA+=m.hS;
     if(m.hS>m.aS){h.W++;h.P+=3;a.L++}else if(m.hS<m.aS){a.W++;a.P+=3;h.L++}else{h.D++;a.D++;h.P++;a.P++}
   });
-  s.sort((x,y)=>y.P-x.P||y.W-x.W||x.name.localeCompare(y.name));
-  return s;
+  return sortStandings(s, playedMs);
 }
 // Les 2 premiers de chaque groupe de barrage sont qualifiés pour le Tournoi des 12.
 // Tant que les 3 matchs d'un groupe ne sont pas joués, aucun qualifié n'est figé.
@@ -2213,7 +2252,7 @@ function renderKOGroupPhase() {
       <div style="padding:.4rem .6rem">`;
     // Standings table
     html += `<table style="width:100%;font-size:.72rem;margin-bottom:.35rem">
-      <thead><tr><th style="text-align:left;padding:.2rem">#</th><th style="text-align:left;padding:.2rem">Joueur</th><th style="padding:.2rem">Pts</th><th style="padding:.2rem">J</th><th style="padding:.2rem">V</th><th style="padding:.2rem">N</th><th style="padding:.2rem">D</th></tr></thead>
+      <thead><tr><th style="text-align:left;padding:.2rem">#</th><th style="text-align:left;padding:.2rem">Joueur</th><th style="padding:.2rem">Pts</th><th style="padding:.2rem">J</th><th style="padding:.2rem">V</th><th style="padding:.2rem">N</th><th style="padding:.2rem">D</th><th style="padding:.2rem" title="Buts marqués">BP</th></tr></thead>
       <tbody>`;
     gs.forEach((p,i) => {
       const qualCls = i<2?'color:var(--bar-maintain);font-weight:700':'color:var(--bar-relegate)';
@@ -2223,7 +2262,8 @@ function renderKOGroupPhase() {
         <td style="padding:.15rem .2rem">${p.played}</td>
         <td style="padding:.15rem .2rem">${p.W}</td>
         <td style="padding:.15rem .2rem">${p.D}</td>
-        <td style="padding:.15rem .2rem">${p.L}</td></tr>`;
+        <td style="padding:.15rem .2rem">${p.L}</td>
+        <td style="padding:.15rem .2rem">${p.GF}</td></tr>`;
     });
     html += `</tbody></table>`;
     // Match results
